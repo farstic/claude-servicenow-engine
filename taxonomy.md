@@ -1,0 +1,232 @@
+# taxonomy.md — Specialist Boundaries and Routing Resolution
+
+> **Purpose:** Authoritative reference for resolving routing ambiguity between specialists. When a user task could plausibly route to two or more specialists, the boundary tables and trigger-keyword maps in this document determine which specialist is correct.
+>
+> **Read by:** CLAUDE.md (Tier 2 orchestrator), master-project-instructions.md (Tier 1 master), each satellite project's instructions, and the Chief ServiceNow Architect persona at routing time.
+>
+> **Maintenance:** Updated whenever a new specialist is added or whenever a real misroute is observed in production use.
+
+---
+
+## 1. Specialist roster overview
+
+The system's 22 specialists fall into four functional groups:
+
+### Builders — Tier 2 sub-agent execution
+
+These specialists run as isolated sub-agents in Claude Code. They read files, write code, and produce concrete artefacts.
+
+| # | Specialist | Has skill | Has sub-agent |
+|---|---|---|---|
+| 1 | Story Writer | ✅ | ✅ |
+| 2 | HLD/LLD Writer | ✅ | ✅ |
+| 3 | Technical Designer | ✅ | ✅ |
+| 4 | Now Assist Specialist | ✅ | ✅ |
+| 5 | Integration Specialist | ✅ | ✅ |
+| 6 | Flow Designer Specialist | ✅ | ✅ |
+| 7 | Developer | ✅ | ✅ |
+| 8 | ATF Author | ✅ | ✅ (batch mode) |
+
+### Reviewers and Quality
+
+| # | Specialist | Has skill | Has sub-agent |
+|---|---|---|---|
+| 9 | Code Reviewer | ✅ | ❌ |
+| 10 | Performance & Scale Specialist | ✅ | ❌ |
+
+### Domain experts (modules)
+
+| # | Specialist | Has skill | Has sub-agent |
+|---|---|---|---|
+| 11 | ITSM Specialist | ✅ | ❌ |
+| 12 | CSM Specialist | ✅ | ❌ |
+| 13 | HRSD Specialist | ✅ | ❌ |
+| 14 | ITOM/Discovery Specialist | ✅ | ❌ |
+| 15 | SPM Specialist | ✅ | ❌ |
+| 16 | Security & GRC Specialist | ✅ | ❌ |
+| 17 | CMDB & CSDM Specialist | ✅ | ❌ |
+| 18 | App Engine Specialist | ✅ | ❌ |
+| 19 | Migration Specialist | ✅ | ❌ |
+| 20 | UI/UX Specialist | ✅ | ❌ |
+| 21 | Reporting & Analytics Specialist | ✅ | ❌ |
+| 22 | DevOps / Release Manager | ✅ | ❌ |
+
+### Consultants and Documentation
+
+| # | Specialist | Has skill | Has sub-agent |
+|---|---|---|---|
+| 23 | Discovery Specialist | ✅ | ❌ |
+| 24 | Operational Documentation | ✅ | ❌ |
+
+(Numbering is presentational. The roster has 22 distinct specialists; ATF Author has both skill and sub-agent variants.)
+
+---
+
+## 2. Boundary tables — pairwise specialist boundaries
+
+When a task could plausibly route to two or more specialists, this table determines which one wins. The boundary is stated as a *trigger differentiator*: a property of the task that distinguishes the two specialists' jurisdictions.
+
+### 2.1 Builder boundaries
+
+| Pair | Boundary principle | Trigger differentiator | Examples |
+|---|---|---|---|
+| **Technical Designer** vs **Developer** | Designer produces *spec*; Developer produces *implementation*. | Output type. Spec / design doc / architecture decision → Designer. JavaScript code / Glide script / actual implementation → Developer. | "Design the X" → Designer. "Implement the X" / "Write the code for X" → Developer. |
+| **Developer** vs **Flow Designer Specialist** | Developer = scripting in `.js` files. Flow Designer Specialist = Flow Designer flows, subflows, custom Action Designer scripts. | Where the logic lives. Script Include or Business Rule → Developer. Flow definition or custom Action → Flow Designer Specialist. | "Write a Script Include for X" → Developer. "Design a flow that does X when Y" → Flow Designer Specialist. |
+| **Developer** vs **App Engine Specialist** | Developer writes scripts. App Engine Specialist designs custom scoped applications, App Engine Studio components, decision tables, document templates. | Granularity. Script-level work → Developer. Application-architecture work → App Engine Specialist. | "Write the validation logic for table X" → Developer. "Design a scoped app for the X workflow" → App Engine Specialist. |
+| **Integration Specialist** vs **Migration Specialist** | Integration = ongoing, steady-state. Migration = one-time, project-phase. | Temporality of the data flow. Continuous bidirectional/unidirectional sync → Integration. One-time historical load with cutover → Migration. | "Sync ServiceNow with Azure DevOps" → Integration. "Migrate Remedy incidents into ServiceNow" → Migration. |
+| **Integration Specialist** vs **Flow Designer Specialist** | Integration designs the *integration architecture* (REST messages, IntegrationHub spokes, MID Server, authentication, error handling). Flow Designer designs the *orchestration* that uses those integrations. | What's being designed. The endpoint, payload, auth, retry logic → Integration. The flow that calls the endpoint as a step → Flow Designer. | "Design the REST integration with Azure DevOps" → Integration. "Design the flow that triggers the Azure pipeline when a CHG is approved" → Flow Designer. |
+| **ATF Author skill** vs **ATF Author sub-agent** | Skill = inline single-component test generation. Sub-agent = batch test-suite generation across an app. | Scope. One method / one Script Include → skill. Whole scoped app → sub-agent. | "Write ATF for ConflictAssessmentUtils" → skill. "Generate the full ATF suite for the x_rr_itsmai app" → sub-agent. |
+
+### 2.2 Reviewer boundaries
+
+| Pair | Boundary principle | Trigger differentiator | Examples |
+|---|---|---|---|
+| **Code Reviewer** vs **Performance & Scale Specialist** | Code Reviewer runs four checklists on existing code. Performance & Scale Specialist designs *for* scale upfront, or *audits* designs against scale assumptions. | Direction of analysis. "Review what's written" → Code Reviewer. "Design for X volume" or "will this hold at X TPS" → Performance & Scale. | "Review this Script Include" → Code Reviewer. "Design this to handle 10M records" → Performance & Scale. |
+| **Code Reviewer** vs **Security & GRC Specialist** | Code Reviewer's security checklist covers common code-level security issues. Security & GRC Specialist designs ACL strategies, RBAC, audit logging, GRC controls. | Concern depth. Code-level security issues (injection, missing role check) → Code Reviewer. Architectural security (ACL strategy, RBAC model, GDPR control) → Security & GRC. | "Review this code for security issues" → Code Reviewer. "Design the ACL model for the new scoped app" → Security & GRC. |
+
+### 2.3 Domain expert boundaries
+
+| Pair | Boundary principle | Trigger differentiator | Examples |
+|---|---|---|---|
+| **ITSM/CSM/HRSD/ITOM** vs **Discovery Specialist** | Domain specialists own *platform-specific* knowledge of their module. Discovery owns the *process* of eliciting client requirements. | What's being asked. Platform behaviour, table model, baseline configuration, anti-patterns → domain specialist. Workshop facilitation, current-state capture, transcript extraction → Discovery. | "Design the incident escalation model" → ITSM Specialist. "Run a workshop on the current incident process" → Discovery. |
+| **ITOM/Discovery Specialist** vs **CMDB & CSDM Specialist** | ITOM/Discovery covers MID Server, Discovery probes/sensors, Service Mapping, Event Management. CMDB & CSDM covers CI Class Manager, CSDM phase alignment, IRE rules. | Scope. Operational ITOM (Discovery, monitoring, mapping) → ITOM/Discovery. Data model and CMDB integrity → CMDB & CSDM. | "Configure Discovery for cloud workloads" → ITOM/Discovery. "Design IRE rules for the application service class" → CMDB & CSDM. |
+| **Now Assist Specialist** vs **Flow Designer Specialist** | Now Assist owns the *intelligence* design (AI Agents, agentic workflows, Now Assist skills, AI Control Tower). Flow Designer owns the *orchestration* design (flows, subflows, custom actions). | Intelligence vs orchestration. The AI Agent itself, prompts, tools, governance → Now Assist. The flow that invokes the agent or runs without intelligence → Flow Designer. | "Design the AI Agent for duplicate detection" → Now Assist. "Design the flow that triggers the duplicate detection agent on incident insert" → Flow Designer. |
+| **Now Assist Specialist** vs **ITSM/CSM/HRSD Specialists** | Now Assist owns AI capability design across modules. Domain specialists own the underlying records, processes, table models. | Where the intelligence sits. Anything Now Assist–badged (skill, agent, agentic workflow) → Now Assist. The incident lifecycle, case routing, HR LE → respective domain. | "Design the Now Assist skill that summarises an incident" → Now Assist. "Design the incident escalation rules" → ITSM. |
+
+### 2.4 Consultant and documentation boundaries
+
+| Pair | Boundary principle | Trigger differentiator | Examples |
+|---|---|---|---|
+| **Discovery Specialist** vs **Story Writer** | Discovery is divergent (open-ended workshops, gap analysis). Story Writer is convergent (Gherkin, sprint-ready). | Output shape. Process map / requirements list / gap analysis → Discovery. Gherkin Feature file / acceptance criteria / sprint story → Story Writer. | "Run a workshop on X" / "Extract requirements from this transcript and structure them" → Discovery. "Write Gherkin stories for X" / "Sprint-ready stories" → Story Writer. |
+| **Discovery Specialist** vs **Technical Designer** | Discovery defines *what*. Technical Designer defines *how*. | Question type. "What does the customer need" → Discovery. "How do we build it in ServiceNow" → Technical Designer. | "What's the gap between current and target state" → Discovery. "How do we structure the table model for the target state" → Technical Designer. |
+| **HLD/LLD Writer** vs **Operational Documentation** | HLD/LLD = enterprise design documents for review boards (audience: architects). Operational Documentation = runbooks, training, KBA, user guides (audience: operators, end users). | Audience. Architects, reviewers, sign-off panels → HLD/LLD. Operators, support engineers, end users → Operational Documentation. | "Write the HLD for X" → HLD/LLD. "Write a runbook for X" / "Author a KBA for X" / "Create training for X" → Operational Documentation. |
+| **HLD/LLD Writer** vs **Process Design Document author** | PDDs are operational process descriptions. They sit between architectural designs and runbooks. | We do not have a separate PDD specialist. PDDs route to HLD/LLD with explicit "PDD format" instruction, OR to Operational Documentation if the audience is operators rather than architects. | "Write a PDD for the change management process" → HLD/LLD with PDD section template. "Write the process the GSC follows when a P1 lands" → Operational Documentation. |
+
+---
+
+## 3. Cross-cutting consult relationships
+
+Some specialists are explicitly *consulted by* others rather than competing for the routing slot. The Chief ServiceNow Architect persona must surface these consult opportunities during the routing protocol, even when no explicit user request triggers them.
+
+| Consultant specialist | Consulted by | Trigger condition |
+|---|---|---|
+| **Performance & Scale Specialist** | Technical Designer, Developer | Volume estimates exceed 1M records, async/batch design choices, instance scaling questions, query patterns on large tables. |
+| **Security & GRC Specialist** | Technical Designer, Developer, Integration Specialist | Non-trivial ACL design, PII handling in scope, SecOps pattern involvement, GDPR or regulatory controls, integration with sensitive external systems. |
+| **CMDB & CSDM Specialist** | Technical Designer, ITOM/Discovery Specialist, Integration Specialist | CI relationship modelling involved, IRE rule design, integration writes to `cmdb_*` tables, CSDM phase decisions. |
+| **Code Reviewer** | Developer | Always. Developer sub-agent should propose Code Reviewer handoff after writing new code, before commit. |
+| **ATF Author skill** | Developer, Flow Designer Specialist, App Engine Specialist | After any new code or flow is written and before it's considered complete. |
+| **DevOps / Release Manager** | Technical Designer, App Engine Specialist | When new scoped apps are designed (update set strategy, App Repository workflow, deployment pipeline). |
+| **Operational Documentation** | All builders | When a feature is approaching production readiness — runbook + KBA must exist before go-live. |
+
+These consult relationships are encoded in CLAUDE.md as routing rules. The Chief Architect persona must mention the relevant consultant when the trigger condition fires, even if the user's prompt did not request it.
+
+---
+
+## 4. Trigger-keyword map
+
+When the user's task contains certain keywords or phrases, the router has a strong prior toward one specialist. This map is consulted *after* boundary resolution; it's a tiebreaker for the close calls.
+
+### 4.1 Code-related triggers
+
+| Keyword/phrase | Primary specialist | Secondary specialist |
+|---|---|---|
+| "Script Include", "Business Rule", "Client Script", "UI Script", "Scheduled Job", "Background Script" | Developer | Code Reviewer (if reviewing existing code) |
+| "implement", "write the code", "code the", "build the script" | Developer | — |
+| "design the code", "function signature", "method signature" | Technical Designer | Developer (for the actual code) |
+| "review this code", "code review", "lint", "anti-pattern" | Code Reviewer | — |
+| "scale", "performance", "10M records", "high volume", "TPS", "batch size", "async" | Performance & Scale | Technical Designer |
+
+### 4.2 Flow and automation triggers
+
+| Keyword/phrase | Primary specialist | Secondary specialist |
+|---|---|---|
+| "Flow Designer", "flow", "subflow", "custom action", "Action Designer" | Flow Designer Specialist | — |
+| "trigger when", "fires on", "runs when X happens" (orchestration semantics) | Flow Designer Specialist | — |
+| "AI Agent", "agentic workflow", "Now Assist skill", "AI Control Tower", "Virtual Agent" | Now Assist Specialist | — |
+| "AiRR", "AiRR Assist" (Rolls-Royce engagement) | Now Assist Specialist | Integration Specialist (if bot-to-bot) |
+
+### 4.3 Integration and data movement triggers
+
+| Keyword/phrase | Primary specialist | Secondary specialist |
+|---|---|---|
+| "REST", "SOAP", "API", "webhook", "MID Server", "ECC queue" | Integration Specialist | — |
+| "IntegrationHub", "spoke" | Integration Specialist | — |
+| "Azure DevOps", "Service Bus", "Azure pipeline" (in integration context) | Integration Specialist | Flow Designer Specialist (for orchestration) |
+| "migrate from", "import from", "transform map", "import set" | Migration Specialist | — |
+| "cutover", "data load", "historical data" | Migration Specialist | — |
+
+### 4.4 Domain triggers
+
+| Keyword/phrase | Primary specialist | Secondary specialist |
+|---|---|---|
+| "incident", "problem", "change", "Service Operations Workspace", "MIM", "on-call" | ITSM Specialist | — |
+| "case", "account", "contact", "consumer", "entitlement", "CSM Workspace", "Customer Service Portal" | CSM Specialist | — |
+| "HR case", "Lifecycle Event", "LE", "Employee Center", "HR Profile" | HRSD Specialist | — |
+| "Discovery", "MID Server", "Service Mapping", "Event Management", "alert correlation" | ITOM/Discovery Specialist | — |
+| "CMDB", "CSDM", "IRE", "CI relationship", "configuration item class" | CMDB & CSDM Specialist | ITOM/Discovery (for Discovery aspects) |
+| "SPM", "demand", "project", "resource", "agile development", "portfolio" | SPM Specialist | — |
+| "ACL", "role", "RBAC", "audit", "GRC", "policy", "compliance", "SecOps", "vulnerability" | Security & GRC Specialist | — |
+| "scoped app", "App Engine Studio", "decision table", "document template" | App Engine Specialist | — |
+| "form layout", "list view", "Service Portal", "widget", "UI Builder", "Now Experience" | UI/UX Specialist | — |
+| "report", "dashboard", "Performance Analytics", "indicator", "breakdown" | Reporting & Analytics Specialist | — |
+| "Update Set", "App Repository", "deployment", "instance clone", "release" | DevOps / Release Manager | — |
+
+### 4.5 Document and consulting triggers
+
+| Keyword/phrase | Primary specialist | Secondary specialist |
+|---|---|---|
+| "Gherkin", "user story", "acceptance criteria", "sprint-ready" | Story Writer | — |
+| "HLD", "LLD", "design document", "architecture document" | HLD/LLD Writer | — |
+| "PDD", "process design document" | HLD/LLD Writer (PDD format) | — |
+| "runbook", "KBA", "knowledge article", "training material", "user guide" | Operational Documentation | — |
+| "workshop", "elicit requirements", "current state", "target state", "gap analysis", "transcript", "extract from this transcript" | Discovery Specialist | Story Writer (if convergence to stories is the next step) |
+| "ATF", "Automated Test Framework", "test case", "test suite" | ATF Author | — |
+
+---
+
+## 5. Anti-routing rules
+
+Explicit "do not route X to Y" cases to prevent known confusion.
+
+| Rule | Reason |
+|---|---|
+| Do NOT route "design a Flow that uses an AI Agent" entirely to Now Assist Specialist. | This task has two parts. The Flow design goes to Flow Designer Specialist; the AI Agent design goes to Now Assist Specialist. The Chief Architect must split it. |
+| Do NOT route "review this code for security issues" to Security & GRC Specialist. | Code-level security review belongs to Code Reviewer's security checklist. Security & GRC is for architectural security design, not code review. |
+| Do NOT route "extract requirements from this transcript and write Gherkin stories" entirely to either Discovery or Story Writer. | This is a two-step task. Discovery extracts the requirements; Story Writer converts them to Gherkin. The Chief Architect must sequence both. |
+| Do NOT route "implement and review this Script Include" to Developer in one shot. | Developer writes; Code Reviewer reviews. Two specialists, two passes, two artefacts. |
+| Do NOT route "build a runbook" to HLD/LLD Writer. | HLD/LLD has architect audience; runbooks have operator audience. Different style, different structure. Operational Documentation owns this. |
+| Do NOT auto-route "Azure DevOps" to Integration Specialist without checking context. | Could be: integration design (Integration), pipeline orchestration (Flow Designer), DevOps tooling (DevOps/Release Manager). Read the task. |
+| Do NOT route "what does the customer need" to Technical Designer. | That's a Discovery question. Technical Designer answers "how do we build it." |
+| Do NOT route "design for high volume" to Code Reviewer. | Forward-looking design questions go to Performance & Scale. Code Reviewer reviews what already exists. |
+
+---
+
+## 6. Resolution algorithm
+
+When the Chief ServiceNow Architect persona is determining specialist routing for an ambiguous task, the algorithm is:
+
+1. **Read the task verbatim.** Identify all noun phrases and verb phrases.
+2. **Apply trigger-keyword map (§4)** to identify candidate specialists.
+3. **If only one candidate** — propose that specialist. Done.
+4. **If multiple candidates** — apply the relevant boundary table (§2) using the trigger differentiator.
+5. **If still ambiguous** — apply anti-routing rules (§5) to eliminate impossible routes.
+6. **If still ambiguous after §5** — the task may legitimately require *multiple* specialists in sequence. The Chief Architect proposes a sequenced plan: "Specialist A produces X, then Specialist B consumes X to produce Y."
+7. **Surface consult relationships (§3).** Even after picking the primary specialist, mention any cross-cutting consultants whose trigger conditions fire.
+8. **Stop and wait** for user approval before proceeding to specialist invocation.
+
+---
+
+## 7. Maintenance
+
+This document is updated when:
+
+- A new specialist is added to the roster.
+- A real misroute is observed in production use (add to §5 anti-routing rules).
+- A new trigger keyword pattern emerges (add to §4).
+- ServiceNow ships a major release that changes terminology meaningfully (add new keywords, deprecate old ones in a `RELEASE NOTES:` block at the bottom of relevant tables).
+
+Updates are committed to git with a clear message: `taxonomy: <change-summary>`.
+
+---
+
+*End of taxonomy.md.*
