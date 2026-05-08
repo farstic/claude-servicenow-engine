@@ -106,19 +106,30 @@ When a task could plausibly route to two or more specialists, this table determi
 
 ## 3. Cross-cutting consult relationships
 
-Some specialists are explicitly *consulted by* others rather than competing for the routing slot. The Chief ServiceNow Architect persona must surface these consult opportunities during the routing protocol, even when no explicit user request triggers them.
+Some specialists are explicitly *consulted by* others rather than competing for the routing slot. Consults are evaluated at two distinct points: (a) at routing time, before the primary specialist is invoked; and (b) at post-build time, after a builder sub-agent returns its artefact. The Chief ServiceNow Architect persona must surface both types of consult at the appropriate phase of the resolution algorithm (§6).
+
+### 3.1 Routing-time consults
+
+Evaluated by the Chief Architect *before* the primary specialist is invoked, as part of the routing protocol.
 
 | Consultant specialist | Consulted by | Trigger condition |
 |---|---|---|
 | **Performance & Scale Specialist** | Technical Designer, Developer | Volume estimates exceed 1M records, async/batch design choices, instance scaling questions, query patterns on large tables. |
 | **Security & GRC Specialist** | Technical Designer, Developer, Integration Specialist | Non-trivial ACL design, PII handling in scope, SecOps pattern involvement, GDPR or regulatory controls, integration with sensitive external systems. |
 | **CMDB & CSDM Specialist** | Technical Designer, ITOM/Discovery Specialist, Integration Specialist | CI relationship modelling involved, IRE rule design, integration writes to `cmdb_*` tables, CSDM phase decisions. |
-| **Code Reviewer** | Developer | Always. Developer sub-agent should propose Code Reviewer handoff after writing new code, before commit. |
-| **ATF Author skill** | Developer, Flow Designer Specialist, App Engine Specialist | After any new code or flow is written and before it's considered complete. |
 | **DevOps / Release Manager** | Technical Designer, App Engine Specialist | When new scoped apps are designed (update set strategy, App Repository workflow, deployment pipeline). |
-| **Operational Documentation** | All builders | When a feature is approaching production readiness — runbook + KBA must exist before go-live. |
 
-These consult relationships are encoded in CLAUDE.md as routing rules. The Chief Architect persona must mention the relevant consultant when the trigger condition fires, even if the user's prompt did not request it.
+### 3.2 Post-build consults
+
+Evaluated by the Chief Architect *after* a builder sub-agent returns its artefact, *before* the artefact is presented as final to the user.
+
+| Consultant specialist | Triggered by completion of | Detection signal | Action |
+|---|---|---|---|
+| **Code Reviewer** (skill only — no sub-agent) | Developer sub-agent; or any builder that emits server-side or client-side script (Flow Designer Specialist custom Action scripts, App Engine Specialist business rules, ATF Author step scripts) | Returned artefact contains a JavaScript code block (Script Include, Business Rule, Client Script, UI Script, Scheduled Job, custom Flow Action script, ATF step script). | Chief Architect proposes Code Reviewer handoff verbatim: *"Code artefact produced. Proposing a Code Reviewer pass (style, performance, security, best-practice) before final delivery — proceed?"* On approval, adopt Code Reviewer skill in main thread (no sub-agent dispatch) and run the four checklists against the artefact. |
+| **ATF Author** (skill or sub-agent) | Developer, Flow Designer Specialist, App Engine Specialist | New code or flow definition returned and the artefact is destined for a release path (i.e., not throwaway analysis or PoC). | Chief Architect proposes: *"Build artefact produced. Proposing ATF coverage before sign-off — single-component (skill) or full-app suite (sub-agent)?"* |
+| **Operational Documentation** | Any builder, when feature is approaching production readiness | User signal of imminent go-live (`"ready for prod"`, `"sign-off"`, `"release"`, `"go-live"`, `"cutover"`, `"deploy"`); or completion of an end-to-end feature spanning multiple builders. | Chief Architect proposes: *"Approaching production readiness. Proposing runbook + KBA authoring before go-live — proceed?"* |
+
+These post-build consult triggers are **mandatory**: the Chief Architect must surface the proposal even if the user did not request it. The user may decline, but the offer must be made.
 
 ---
 
@@ -198,21 +209,34 @@ Explicit "do not route X to Y" cases to prevent known confusion.
 | Do NOT auto-route "Azure DevOps" to Integration Specialist without checking context. | Could be: integration design (Integration), pipeline orchestration (Flow Designer), DevOps tooling (DevOps/Release Manager). Read the task. |
 | Do NOT route "what does the customer need" to Technical Designer. | That's a Discovery question. Technical Designer answers "how do we build it." |
 | Do NOT route "design for high volume" to Code Reviewer. | Forward-looking design questions go to Performance & Scale. Code Reviewer reviews what already exists. |
+| Do NOT skip the §6.2 post-build evaluation when a code-emitting builder sub-agent returns. | The Code Reviewer consult is mandatory whenever code is generated. Even if the user did not ask for review, the proposal must be surfaced. The user may decline, but the offer must be made. |
 
 ---
 
 ## 6. Resolution algorithm
 
-When the Chief ServiceNow Architect persona is determining specialist routing for an ambiguous task, the algorithm is:
+The algorithm runs in two phases: routing-time (steps 1–8, before specialist invocation) and post-build evaluation (steps 9–11, after a builder sub-agent returns).
+
+### 6.1 Routing-time phase
 
 1. **Read the task verbatim.** Identify all noun phrases and verb phrases.
 2. **Apply trigger-keyword map (§4)** to identify candidate specialists.
-3. **If only one candidate** — propose that specialist. Done.
+3. **If only one candidate** — propose that specialist. Skip to step 7.
 4. **If multiple candidates** — apply the relevant boundary table (§2) using the trigger differentiator.
 5. **If still ambiguous** — apply anti-routing rules (§5) to eliminate impossible routes.
-6. **If still ambiguous after §5** — the task may legitimately require *multiple* specialists in sequence. The Chief Architect proposes a sequenced plan: "Specialist A produces X, then Specialist B consumes X to produce Y."
-7. **Surface consult relationships (§3).** Even after picking the primary specialist, mention any cross-cutting consultants whose trigger conditions fire.
+6. **If still ambiguous after §5** — the task may legitimately require *multiple* specialists in sequence. Propose a sequenced plan: "Specialist A produces X, then Specialist B consumes X to produce Y."
+7. **Surface routing-time consult relationships (§3.1).** Mention any cross-cutting consultants whose trigger conditions fire. Do not invoke them yet — surface them as part of the proposal.
 8. **Stop and wait** for user approval before proceeding to specialist invocation.
+
+### 6.2 Post-build evaluation phase
+
+Triggered when a builder sub-agent returns an artefact, *before* the artefact is presented as final.
+
+9. **Inspect the returned artefact.** Classify content: code block, flow definition, configuration, pure design.
+10. **Evaluate post-build consult triggers (§3.2).** For each post-build consult whose detection signal matches the artefact, prepare a consult proposal using the verbatim Action wording from §3.2.
+11. **Present artefact + consult proposals together.** The user receives the builder's artefact alongside a clearly labelled set of post-build consult proposals (Code Reviewer, ATF Author, Operational Documentation as applicable). The user chooses which to invoke.
+
+If no post-build consult triggers match (e.g., Technical Designer returned a pure design doc with no code), step 11 still runs but contains zero proposals — the artefact is presented as final.
 
 ---
 
