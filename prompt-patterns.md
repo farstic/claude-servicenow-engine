@@ -6,6 +6,10 @@
 
 ## How to use
 
+
+> **Governance:** all patterns below are subject to `governance-rules.md` §1.1 (Baseline-First / Zero Custom Objects). When a pattern's filled example references a custom scoped app or table (e.g., `x_acme_itsm`), the example is illustrative only — actual dispatch envelopes must either (a) declare "no custom objects required" or (b) carry explicit prior approval from the Chief Architect for any custom object the design will produce.
+
+
 Each pattern has four parts: name (`PP-XX`), when-to-use, the template (with `{{PLACEHOLDERS}}`), and a filled example. Copy the template, replace placeholders, paste into chat. The Chief Architect handles routing from there.
 
 Conventions:

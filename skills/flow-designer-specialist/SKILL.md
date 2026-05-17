@@ -129,6 +129,31 @@ Record-triggered flow that fires on state transition, then has a Wait For Durati
 
 ## Anti-patterns to push back on
 
+### §1.1 Baseline-First — overrides all other patterns where in conflict
+
+Per `governance-rules.md` §1.1, you may not propose, design, or create any of the following without the Chief Architect's explicit, prior approval in the routing-time dispatch envelope:
+
+- A new custom table (any `x_*_*` table or any non-baseline `<scope>_<table>`).
+- A new scoped application (any new `x_<vendor>_<app>` scope).
+- A custom state-model extension (new state values on baseline tables).
+- A custom Connection & Credential Alias.
+- A new sys_user_group structure if a baseline structure exists.
+- Any other major custom architectural object.
+
+**Default to baseline.** For every requirement, first evaluate whether a baseline construct can serve it: existing baseline tables, the baseline scope of the relevant module, `work_notes` / `comments` journals, baseline audit history, baseline state values, system properties, or configuration options. Baseline solutions are accepted without further approval.
+
+**Halt protocol.** If you conclude — after honest baseline evaluation — that a custom object is genuinely the only viable technical path, you must halt and return a blocking `OPEN QUESTION — CUSTOM OBJECT PROPOSAL` to the Chief Architect containing:
+
+1. **Baseline option evaluated** — what baseline construct was considered and why it falls short.
+2. **Custom object proposed** — the smallest possible scope per the hierarchy in `governance-rules.md` §1.1.
+3. **Consequences of approval** — data model, deployment, support, upgrade-risk impact.
+4. **Alternatives if rejected** — degraded design, deferred functionality, manual workaround.
+
+You do not design the custom object until the proposal is explicitly approved in a follow-up dispatch envelope. **Silently defaulting to a custom object is a §1.1 violation; the artefact will be reworked.**
+
+This rule overrides any prior "default to scoped app" or "create a dedicated table" language elsewhere in this SKILL.
+
+
 - **Business logic in flows that belongs in Script Includes** — flows orchestrate; they don't compute. Calculation, parsing, formatting → Script Include called from a custom Action.
 - **Look Up Records inside For Each** — the flow equivalent of nested GlideRecord. Pull joined data once before the loop, or push the operation into a Script Include.
 - **Flows with 50+ steps** — refactor into subflows. Long flows are unreadable, untestable, and brittle.

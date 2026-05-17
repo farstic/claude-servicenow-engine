@@ -8,6 +8,26 @@
 
 ---
 
+---
+
+## 0. Global governance rules — authoritative reference
+
+This taxonomy operates under the global architecture rules in `governance-rules.md`. The Chief Architect and every specialist must comply with all rules in that file.
+
+The most consequential rule for routing and design decisions is:
+
+**§1.1 — Baseline-First / Zero Custom Objects Without Explicit Approval.** No specialist may propose, design, or create custom tables, custom scoped applications, custom state-model extensions, custom Connection & Credential Aliases, or any other major custom architectural object without the Chief Architect's explicit, prior approval in the routing-time dispatch envelope. If a specialist concludes that a custom object is genuinely the only viable technical path, it must halt and return a blocking `OPEN QUESTION — CUSTOM OBJECT PROPOSAL` per the halt protocol in `governance-rules.md` §1.1.
+
+§1.1 is enforced at two phases of the resolution algorithm:
+
+- **Routing-time (§6.1):** the Chief Architect surfaces custom-object evaluations as Phase 1 assumptions. Custom objects implied by the user's request are raised as blocking OPEN QUESTIONS before specialist dispatch.
+- **Post-build (§6.2):** the Chief Architect inspects every returned artefact for §1.1 violations as part of the post-build evaluation. A detected violation triggers a rework dispatch before any other consult proposals.
+
+See `governance-rules.md` for the full halt protocol, custom-object scope hierarchy, and violation handling.
+
+---
+
+
 ## 1. Specialist roster overview
 
 The system's 22 specialists fall into four functional groups:
